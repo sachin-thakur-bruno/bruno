@@ -26,11 +26,16 @@ const getFallbackMode = (error) =>
  * @param {object|null} [pollingMode]  a POLLING_MODE to force polling; null watches natively
  */
 const getPollingOptions = (watchPath, pollingMode = null) => {
-  const isWSL = isWSLPath(watchPath);
-  const mode = !isWSL && pollingMode === POLLING_MODE.LOCAL ? POLLING_MODE.LOCAL : POLLING_MODE.REMOTE;
+  // WSL always polls as remote. anything else polls only when a mode is given
+  const mode = isWSLPath(watchPath) ? POLLING_MODE.REMOTE : pollingMode;
+
+  // Native watching: leave the intervals unset so chokidar keeps its own defaults
+  if (!mode) {
+    return { usePolling: false };
+  }
 
   return {
-    usePolling: isWSL || Boolean(pollingMode),
+    usePolling: true,
     interval: mode.intervalMs,
     binaryInterval: mode.intervalMs
   };
@@ -41,7 +46,14 @@ const getWatchErrorMessage = (error, watchPath) => {
     return `Native file watching failed for ${watchPath}. This usually happens on network drives.`;
   }
 
-  return `${error?.code}: System limit for file watchers reached for ${watchPath}! Raise it with "echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p".`;
+  const message = `${error?.code}: System limit for file watchers or open files reached for ${watchPath}.`;
+
+  // EMFILE also happens on macOS and Windows, where this command does not exist
+  if (process.platform !== 'linux') {
+    return message;
+  }
+
+  return `${message} Raise it with "echo fs.inotify.max_user_watches=524288 | sudo tee -a /etc/sysctl.conf && sudo sysctl -p".`;
 };
 
 /**

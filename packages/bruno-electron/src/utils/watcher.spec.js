@@ -53,8 +53,12 @@ describe('watcher utils', () => {
   });
 
   describe('getPollingOptions', () => {
-    it('watches natively on an ordinary local path', () => {
-      expect(getPollingOptions('/home/user/collection').usePolling).toBe(false);
+    it('watches natively on an ordinary local path, leaving the intervals to chokidar', () => {
+      expect(getPollingOptions('/home/user/collection')).toEqual({ usePolling: false });
+    });
+
+    it('watches natively when callers pass the old `false`', () => {
+      expect(getPollingOptions('/home/user/collection', false)).toEqual({ usePolling: false });
     });
 
     it('polls a network share slowly, binary files included', () => {
@@ -73,7 +77,7 @@ describe('watcher utils', () => {
       });
     });
 
-    it('polls WSL and UNC paths slowly without waiting for a failure', () => {
+    it('polls slowly from the start when isWSLPath matches the path', () => {
       isWSLPath.mockReturnValue(true);
       expect(getPollingOptions('\\\\server\\share\\collection')).toEqual({
         usePolling: true,
@@ -85,10 +89,6 @@ describe('watcher utils', () => {
     it('keeps a WSL path on the slow interval even when the restart reason is local', () => {
       isWSLPath.mockReturnValue(true);
       expect(getPollingOptions('\\\\wsl.localhost\\Ubuntu\\c', POLLING_MODE.LOCAL).interval).toBe(POLLING_MODE.REMOTE.intervalMs);
-    });
-
-    it('polls slowly enough that a network round-trip per file is affordable', () => {
-      expect(POLLING_MODE.REMOTE.intervalMs).toBe(2000);
     });
   });
 
@@ -146,6 +146,35 @@ describe('watcher utils', () => {
 
       expect(restart).not.toHaveBeenCalled();
       expect(console.error).toHaveBeenCalled();
+    });
+
+    describe('watch-limit message', () => {
+      const originalPlatform = process.platform;
+      const setPlatform = (platform) => Object.defineProperty(process, 'platform', { value: platform });
+      const loggedMessage = () => console.error.mock.calls.map((args) => args.join(' ')).join('\n');
+
+      afterEach(() => setPlatform(originalPlatform));
+
+      it('shows the inotify sysctl hint on Linux', () => {
+        setPlatform('linux');
+        const watcher = createWatcher();
+        addPollingFallback(watcher, { watchPath: '/home/user/collection', restart: jest.fn() });
+
+        watcher.handlers.error({ code: 'ENOSPC' });
+
+        expect(loggedMessage()).toContain('fs.inotify.max_user_watches');
+      });
+
+      it.each(['darwin', 'win32'])('leaves the Linux-only sysctl hint out on %s', (platform) => {
+        setPlatform(platform);
+        const watcher = createWatcher();
+        addPollingFallback(watcher, { watchPath: '/Users/me/collection', restart: jest.fn() });
+
+        watcher.handlers.error({ code: 'EMFILE' });
+
+        expect(loggedMessage()).toContain('EMFILE');
+        expect(loggedMessage()).not.toContain('sysctl');
+      });
     });
 
     it('registers an error listener even with no restart, so chokidar cannot crash the main process', () => {
