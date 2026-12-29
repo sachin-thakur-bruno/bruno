@@ -922,6 +922,12 @@ class CollectionWatcher {
           return true;
         }
 
+        // load-tests/<name>.load.yml at the collection root are saved load tests (the Load Test
+        // tab and `bru load` read them), not requests. Other files there still load as usual.
+        if (pathSegments[0] === 'load-tests' && basename.endsWith('.load.yml')) {
+          return true;
+        }
+
         // node_modules / .git are already covered by the path-segment check above
         const userIgnores = getBrunoConfig(collectionUid)?.ignore || [];
         const normalizedRelativePath = relativePath.split(path.sep).join('/');

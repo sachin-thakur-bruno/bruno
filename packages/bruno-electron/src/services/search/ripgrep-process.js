@@ -75,6 +75,7 @@ const remember = (root, query, paths, key, searchedAt) => {
 
 const isExcluded = (relativePosix, denylist) => relativePosix === 'mocks'
   || relativePosix.startsWith('mocks/')
+  || (relativePosix.startsWith('load-tests/') && relativePosix.endsWith('.load.yml'))
   || isDenied(relativePosix, denylist);
 
 const NAME_LINE = '(?m)^[ \\t]*name[ \\t]*:';

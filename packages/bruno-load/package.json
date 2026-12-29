@@ -1,0 +1,39 @@
+{
+  "name": "@usebruno/load",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bruno's load-test engine: plain Node, no Electron. Used by the desktop app and the CLI.",
+  "license": "MIT",
+  "main": "src/index.js",
+  "files": [
+    "src",
+    "package.json"
+  ],
+  "scripts": {
+    "test": "node --experimental-vm-modules $(npx which jest)"
+  },
+  "dependencies": {
+    "@aws-sdk/credential-providers": "3.1019.0",
+    "@usebruno/common": "0.1.0",
+    "@usebruno/filestore": "^0.1.0",
+    "@usebruno/js": "0.12.0",
+    "@usebruno/requests": "^0.1.0",
+    "ajv": "*",
+    "ajv-formats": "*",
+    "aws4-axios": "^3.3.15",
+    "axios": "1.21.0",
+    "axios-ntlm": "^1.4.2",
+    "chai": "*",
+    "decomment": "^0.9.5",
+    "form-data": "4.0.6",
+    "http-proxy-agent": "^7.0.0",
+    "iconv-lite": "^0.6.3",
+    "js-yaml": "4.3.2",
+    "lodash": "4.18.1",
+    "nanoid": "3.3.18",
+    "qs": "6.16.1",
+    "quickjs-emscripten": "*",
+    "socks-proxy-agent": "^8.0.2",
+    "tough-cookie": "^6.0.0"
+  }
+}

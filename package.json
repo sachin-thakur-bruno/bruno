@@ -19,7 +19,8 @@
     "packages/bruno-requests",
     "packages/bruno-filestore",
     "packages/bruno-io",
-    "packages/bruno-sqlite"
+    "packages/bruno-sqlite",
+    "packages/bruno-load"
   ],
   "homepage": "https://usebruno.com",
   "devDependencies": {

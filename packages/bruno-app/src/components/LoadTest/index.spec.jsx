@@ -6,7 +6,7 @@ import { configureStore, createSlice } from '@reduxjs/toolkit';
 import { ThemeProvider } from 'providers/Theme';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import loadTestsReducer, { loadTestStarting, loadTestEventReceived } from 'providers/ReduxStore/slices/load-tests';
+import loadTestsReducer, { loadTestStarting, loadTestEventReceived, newLoadTestStarted, savedLoadTestOpened, savedLoadTestsListed } from 'providers/ReduxStore/slices/load-tests';
 import toast from 'react-hot-toast';
 import LoadTest from './index';
 
@@ -19,15 +19,23 @@ jest.mock('uplot', () => jest.fn().mockImplementation((options, data, target) =>
   const plot = { options, data, target, setData: jest.fn((next) => { plot.data = next; }), setSize: jest.fn(), destroy: jest.fn(() => { plot.destroyed = true; }) };
   mockPlots.push(plot);
   return plot;
-}));
+}), { virtual: true });
+jest.mock('uplot/dist/uPlot.min.css', () => ({}), { virtual: true });
 const livePlot = (testId) => mockPlots.filter((plot) => !plot.destroyed).find((plot) => plot.target.closest(`[data-testid="${testId}"]`));
 const seriesLabels = (plot) => plot.options.series.slice(1).map((series) => series.label);
 
 jest.mock('providers/ReduxStore/slices/load-tests-actions', () => ({
   startLoadTest: (...args) => mockStartLoadTest(...args),
   stopLoadTest: (...args) => mockStopLoadTest(...args),
-  exportLoadTestReport: (...args) => mockExportLoadTestReport(...args)
+  exportLoadTestReport: (...args) => mockExportLoadTestReport(...args),
+  listSavedLoadTests: (...args) => mockSaved.list(...args),
+  openSavedLoadTest: (...args) => mockSaved.open(...args),
+  saveLoadTest: (...args) => mockSaved.save(...args),
+  deleteSavedLoadTest: (...args) => mockSaved.remove(...args),
+  startNewLoadTest: (...args) => mockSaved.startNew(...args)
 }));
+// Saved load test actions, as thunks; replaced per test where the files matter.
+const mockSaved = {};
 
 jest.mock('ui/MenuDropdown', () => ({ items, children, header, footer, menuClassName, 'data-testid': testId = 'menu-dropdown' }) => (
   <div>
@@ -108,7 +116,8 @@ const choose = (testId, value) => fireEvent.click(screen.getByTestId(`${testId}-
 const emitLoadTestEvent = (event) => store.dispatch(loadTestEventReceived(event));
 // Names in the setup box's rows, in run order.
 const setupRows = () => [...screen.getByTestId('load-test-setup').querySelectorAll('.flow-row .request-name')].map((cell) => cell.textContent);
-const groupIds = () => store.getState().loadTests.byCollection['col-1'].config.groups.map((group) => group.id);
+// Opens a collapsible Setup section: 'fail-conditions' or 'more-options'.
+const openSection = (name) => fireEvent.click(screen.getByTestId(`load-test-${name}-toggle`));
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -130,6 +139,11 @@ beforeEach(() => {
   });
   mockStopLoadTest.mockReturnValue(() => Promise.resolve());
   mockExportLoadTestReport.mockReset();
+  mockSaved.list = jest.fn(() => () => Promise.resolve([]));
+  mockSaved.open = jest.fn(() => () => Promise.resolve({ missing: [] }));
+  mockSaved.save = jest.fn(() => () => Promise.resolve({ id: 'saved' }));
+  mockSaved.remove = jest.fn(() => () => Promise.resolve());
+  mockSaved.startNew = jest.fn(({ collectionUid }) => (dispatch) => dispatch(newLoadTestStarted({ collectionUid })));
   mockExportLoadTestReport.mockReturnValue(() => Promise.resolve({ filePath: '/tmp/report.csv' }));
   store = createStore();
   window.ipcRenderer = {
@@ -163,7 +177,7 @@ describe('LoadTest', () => {
 
   it('builds pass/fail rules for a request, with stop-on-fail', async () => {
     renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-tab-rules'));
+    openSection('fail-conditions');
     expect(screen.getAllByTestId('load-test-rule')).toHaveLength(2);
     // Remove the error-rate rule; add one for a single request that stops the test.
     fireEvent.click(screen.getByTestId('load-test-rule-remove-1'));
@@ -231,6 +245,7 @@ describe('LoadTest', () => {
     expect(screen.getByTestId('load-test-selected-count')).toHaveTextContent('2 of 2 selected');
     expect(screen.getByTestId('load-test-toggle-all')).toHaveTextContent('Deselect All');
 
+    openSection('more-options');
     fireEvent.click(screen.getByTestId('load-test-scripts'));
     fireEvent.click(screen.getByTestId('load-test-start'));
     await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());
@@ -393,85 +408,6 @@ describe('LoadTest', () => {
     expect(screen.getByTestId('load-test-machine-banner')).toHaveTextContent('Your computer was too busy to keep up, so response times may look slower than they really are. Try fewer users, or turn off scripts and tests.');
   });
 
-  it('splits users between scenarios, each with its own requests and setup', async () => {
-    renderLoadTest();
-    // One scenario by default: nothing changes until one is added.
-    expect(screen.queryByTestId('load-test-group-share')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('load-test-add-group'));
-
-    // The new scenario starts with nothing selected and shares split evenly.
-    expect(screen.getByTestId('load-test-selected-count')).toHaveTextContent('0 of 2 selected');
-    expect(screen.getByTestId('load-test-group-share')).toHaveValue(50);
-    expect(screen.getByTestId('load-test-no-requests')).toBeInTheDocument();
-    fireEvent.change(screen.getByTestId('load-test-group-name'), { target: { value: 'Buyers' } });
-    choose('load-test-add-request', 'req-1');
-    expect(screen.queryByTestId('load-test-no-requests')).not.toBeInTheDocument();
-    choose('load-test-add-setup', 'req-1');
-    fireEvent.change(screen.getByTestId('load-test-group-share'), { target: { value: '30' } });
-    expect(screen.getByTestId('load-test-share-warning')).toHaveTextContent('Shares add up to 80%');
-    fireEvent.click(screen.getByTestId('load-test-start'));
-    expect(mockStartLoadTest).not.toHaveBeenCalled();
-
-    // First scenario: rename, set the remaining share.
-    const tabs = screen.getAllByTestId(/^load-test-group-tab-/);
-    expect(tabs[1]).toHaveTextContent('1 request · 30% of users');
-    fireEvent.click(tabs[0]);
-    expect(screen.getByTestId('load-test-group-name')).toHaveValue('All requests');
-    fireEvent.change(screen.getByTestId('load-test-group-name'), { target: { value: 'Browsers' } });
-    fireEvent.change(screen.getByTestId('load-test-group-share'), { target: { value: '70' } });
-    expect(screen.queryByTestId('load-test-share-warning')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('load-test-start'));
-    await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());
-    const { config, itemUids } = mockStartLoadTest.mock.calls[0][0];
-    expect(itemUids).toEqual(['req-2', 'req-1']);
-    expect(config.groups).toEqual([
-      expect.objectContaining({ name: 'Browsers', share: 70, itemUids: ['req-2', 'req-1'], setupItemUids: [] }),
-      expect.objectContaining({ name: 'Buyers', share: 30, itemUids: ['req-1'], setupItemUids: ['req-1'], setupScope: 'test' })
-    ]);
-  });
-
-  it('runs only the selected scenario from its menu, keeping the mix', async () => {
-    renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-add-group'));
-    choose('load-test-add-request', 'req-1');
-    fireEvent.click(screen.getByTestId('load-test-group-menu-run-only'));
-    await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());
-    expect(mockStartLoadTest.mock.calls[0][0].itemUids).toEqual(['req-1']);
-    // One scenario runs on its own, with every user: no groups, no shares.
-    expect(mockStartLoadTest.mock.calls[0][0].config.groups).toBeUndefined();
-    expect(groupIds()).toHaveLength(2);
-  });
-
-  it('shows grouped rows with a subtotal per group', async () => {
-    renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-start'));
-    await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());
-    const row = (name, group, count, errorRate) => ({ ...report.byRequest[0], name: `${group} · ${name}`, group, count, rps: count / 10, errorRate });
-    act(() => {
-      emitLoadTestEvent({
-        runUid: 'run-1',
-        type: 'complete',
-        report: {
-          ...report,
-          byRequest: [row('login', 'Browsers', 70, 0), row('browse', 'Browsers', 70, 0), row('pay', 'Buyers', 30, 0.1)],
-          groups: [{ id: 'g1', name: 'Browsers', share: 70, usersStarted: 7 }, { id: 'g2', name: 'Buyers', share: 30, usersStarted: 3 }],
-          byGroup: [
-            { id: 'g1', name: 'Browsers', share: 70, count: 140, rps: 14, errorRate: 0, failureRate: 0, latency: { mean: 40, p95: 90, p99: 120 } },
-            { id: 'g2', name: 'Buyers', share: 30, count: 30, rps: 3, errorRate: 0.1, failureRate: 0, latency: { mean: 80, p95: 210, p99: 300 } }
-          ]
-        }
-      });
-    });
-    // A "By group" table, one row per group.
-    expect(screen.getByTestId('load-test-group-table-row-Browsers')).toHaveTextContent('Browsers70%714014.040 ms90 ms120 ms0.00%0.00%');
-    expect(screen.getByTestId('load-test-group-table-row-Buyers')).toHaveTextContent('10.00%');
-    expect(screen.getByTestId('load-test-group-row-Browsers')).toHaveTextContent('140');
-    expect(screen.getByTestId('load-test-group-row-Buyers').querySelector('.cell-error')).toHaveTextContent('10.00');
-    expect(screen.getByTestId('load-test-request-row-Buyers · pay')).toHaveTextContent('pay');
-    expect(screen.getByTestId('load-test-request-row-Buyers · pay')).not.toHaveTextContent('Buyers');
-  });
-
   it('keeps the run and its settings when the tab is closed and reopened', async () => {
     const { unmount } = renderLoadTest();
     fireEvent.change(screen.getByTestId('load-test-vus'), { target: { value: '40' } });
@@ -628,46 +564,6 @@ describe('LoadTest', () => {
     expect(screen.queryByTestId('load-test-folders-search')).not.toBeInTheDocument();
   });
 
-  it('shows no group table for a single group', async () => {
-    renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-start'));
-    await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());
-    act(() => emitLoadTestEvent({ runUid: 'run-1', type: 'complete', report }));
-    expect(screen.queryByTestId('load-test-group-table')).not.toBeInTheDocument();
-  });
-
-  it('compares the finished run with an exported run file', async () => {
-    renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-start'));
-    await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());
-    act(() => emitLoadTestEvent({ runUid: 'run-1', type: 'complete', report: { ...report, startedAt: 1000 } }));
-
-    // Compare opens with this run as B.
-    fireEvent.click(screen.getByTestId('load-test-tab-compare'));
-    expect(screen.getByTestId('load-test-compare')).toBeInTheDocument();
-    expect(screen.getByTestId('load-test-compare-label-b')).toHaveTextContent('Run 1');
-    expect(screen.getByTestId('load-test-compare-empty')).toBeInTheDocument();
-
-    // A bad file is refused; an exported run becomes A.
-    fireEvent.change(screen.getByTestId('load-test-compare-file-a'), { target: { files: [new File(['{"nope":1}'], 'other.json')] } });
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Bruno load-test export')));
-    const baseline = { ...report, collection: 'Shop', runName: 'Before fix', startedAt: 500, totals: { ...report.totals, rps: 10, latency: { ...report.totals.latency, p95: 240 } } };
-    fireEvent.change(screen.getByTestId('load-test-compare-file-a'), { target: { files: [new File([JSON.stringify(baseline)], 'before.json')] } });
-    await waitFor(() => expect(screen.getByTestId('load-test-compare-label-a')).toHaveTextContent('Before fix'));
-
-    expect(screen.getByTestId('load-test-compare-metric-rps')).toHaveTextContent('10.020.0+10 (+100%)');
-    expect(screen.getByTestId('load-test-compare-metric-p95')).toHaveTextContent('240 ms120 ms−120 ms (−50%)');
-    expect(screen.getAllByTestId('load-test-compare-request-row')).toHaveLength(1);
-    expect(livePlot('load-test-compare-chart').options.series.slice(1).map((series) => series.label))
-      .toEqual(['Requests/s · B', 'Requests/s · A', 'P95 · B', 'P95 · A', 'Error % · B', 'Error % · A']);
-
-    // Swap puts the file in B; the Setup tab goes back to the setup.
-    fireEvent.click(screen.getByTestId('load-test-compare-swap'));
-    expect(screen.getByTestId('load-test-compare-label-b')).toHaveTextContent('Before fix');
-    fireEvent.click(screen.getByTestId('load-test-tab-setup'));
-    expect(screen.getByTestId('load-test-vus')).toBeInTheDocument();
-  });
-
   it('shows where the run happened under its name', async () => {
     renderLoadTest();
     fireEvent.click(screen.getByTestId('load-test-start'));
@@ -687,43 +583,113 @@ describe('LoadTest', () => {
     expect(screen.getByTestId('load-test-ran-on')).not.toHaveTextContent('api.example.com');
   });
 
-  it('compares two files without a run', async () => {
+  it('keeps the rules in a collapsible Fail conditions section, not a tab', () => {
     renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-tab-compare'));
-    expect(screen.queryByTestId('load-test-compare-current-a')).not.toBeInTheDocument();
-    const file = (name, rps, thinkTimeMs) => new File([JSON.stringify({ ...report, settings: { thinkTimeMs, sharedSandbox: false }, totals: { ...report.totals, rps } })], `${name}.json`);
-    fireEvent.change(screen.getByTestId('load-test-compare-file-a'), { target: { files: [file('monday', 20, 0)] } });
-    fireEvent.change(screen.getByTestId('load-test-compare-file-b'), { target: { files: [file('tuesday', 20, 1000)] } });
-    await waitFor(() => expect(screen.getByTestId('load-test-compare-summary')).toBeInTheDocument());
-    expect(screen.getByTestId('load-test-compare-label-a')).toHaveTextContent('monday');
-    expect(screen.getByTestId('load-test-compare-metric-rps')).toHaveTextContent('same');
-    expect(screen.getByTestId('load-test-compare-differences')).toHaveTextContent('Pause between runs');
-  });
+    expect(screen.queryByTestId('load-test-tab-rules')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('load-test-tab-compare')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('load-test-rules')).not.toBeInTheDocument();
+    expect(screen.getByTestId('load-test-fail-conditions-summary')).toHaveTextContent('2 rules');
 
-  it('takes a report dropped onto a compare slot', async () => {
-    renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-tab-compare'));
-    const slot = screen.getByTestId('load-test-compare-slot-b');
-    expect(slot).toHaveClass('is-empty');
-    fireEvent.dragOver(slot, { dataTransfer: { files: [] } });
-    expect(slot).toHaveClass('is-dragging');
-    fireEvent.drop(slot, { dataTransfer: { files: [new File([JSON.stringify(report)], 'friday.json')] } });
-    await waitFor(() => expect(screen.getByTestId('load-test-compare-label-b')).toHaveTextContent('friday'));
-    expect(slot).toHaveClass('is-filled');
-    expect(slot).not.toHaveClass('is-dragging');
-  });
-
-  it('lays out the pass or fail rules as a table with column headings', () => {
-    renderLoadTest();
-    fireEvent.click(screen.getByTestId('load-test-tab-rules'));
-    const table = screen.getByRole('table', { name: 'Pass or fail rules' });
-    expect(table).toHaveTextContent('MetricMust beLimitApplies toStop early');
+    openSection('fail-conditions');
+    expect(screen.getByTestId('load-test-fail-conditions-toggle')).toHaveAttribute('aria-expanded', 'true');
+    const list = screen.getByRole('list', { name: 'Fail conditions' });
+    expect(list.querySelectorAll('[role="listitem"]')).toHaveLength(2);
+    expect(screen.getByTestId('load-test-fail-conditions')).toHaveTextContent('The test fails if any rule below is not met.');
+    fireEvent.click(screen.getByTestId('load-test-rule-abort-0'));
     fireEvent.click(screen.getByTestId('load-test-rule-remove-1'));
+
+    openSection('fail-conditions');
+    expect(screen.getByTestId('load-test-fail-conditions-summary')).toHaveTextContent('1 rule · 1 stops early');
+
+    openSection('fail-conditions');
     fireEvent.click(screen.getByTestId('load-test-rule-remove-0'));
-    expect(screen.queryByRole('table', { name: 'Pass or fail rules' })).not.toBeInTheDocument();
     expect(screen.getByTestId('load-test-rules')).toHaveTextContent('No rules yet, so every run passes.');
+    openSection('fail-conditions');
+    expect(screen.getByTestId('load-test-fail-conditions-summary')).toHaveTextContent('None, so every run passes');
   });
 
+  it('flags a rule with no limit on the closed section, and opens it next time', () => {
+    renderLoadTest();
+    openSection('fail-conditions');
+    fireEvent.change(screen.getByTestId('load-test-rule-value-0'), { target: { value: '' } });
+    openSection('fail-conditions');
+    const summary = screen.getByTestId('load-test-fail-conditions-summary');
+    expect(summary).toHaveTextContent('1 rule needs a limit');
+    expect(summary).toHaveClass('is-warning');
+
+    fireEvent.click(screen.getByTestId('load-test-tab-run'));
+    fireEvent.click(screen.getByTestId('load-test-tab-setup'));
+    expect(screen.getByTestId('load-test-fail-conditions-toggle')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('keeps pause, workers and script options in a collapsible More options section', () => {
+    renderLoadTest();
+    expect(screen.queryByTestId('load-test-workers')).not.toBeInTheDocument();
+    expect(screen.getByTestId('load-test-more-options-summary')).toHaveTextContent('No pause · Auto workers · Scripts on');
+
+    openSection('more-options');
+    fireEvent.change(screen.getByTestId('load-test-think-time'), { target: { value: '500' } });
+    choose('load-test-workers', '2');
+    fireEvent.click(screen.getByTestId('load-test-shared-sandbox-toggle'));
+    openSection('more-options');
+    expect(screen.getByTestId('load-test-more-options-summary')).toHaveTextContent('500 ms pause · 2 workers · Scripts on · Reused sandboxes');
+  });
+
+  it('lets the sections open during a run, with their settings locked', async () => {
+    renderLoadTest();
+    fireEvent.click(screen.getByTestId('load-test-start'));
+    await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());
+    act(() => emitLoadTestEvent({ runUid: 'run-1', type: 'started' }));
+    fireEvent.click(screen.getByTestId('load-test-tab-setup'));
+    expect(screen.getByTestId('load-test-more-options-toggle')).not.toBeDisabled();
+    openSection('more-options');
+    expect(screen.getByTestId('load-test-scripts')).toBeDisabled();
+  });
+
+  it('saves a new load test under a name, and marks later changes as unsaved', async () => {
+    mockSaved.save = jest.fn(({ collectionUid, name }) => (dispatch) => {
+      dispatch(savedLoadTestOpened({ collectionUid, id: 'checkout', name }));
+      return Promise.resolve({ id: 'checkout' });
+    });
+    renderLoadTest();
+    // A new load test with default settings has nothing unsaved yet.
+    expect(screen.queryByTestId('load-test-unsaved')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('load-test-vus'), { target: { value: '50' } });
+    expect(screen.getByTestId('load-test-unsaved')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('load-test-saved-save'));
+    fireEvent.change(screen.getByTestId('load-test-saved-name'), { target: { value: 'Checkout' } });
+    fireEvent.click(screen.getByTestId('load-test-saved-name-confirm'));
+    await waitFor(() => expect(mockSaved.save).toHaveBeenCalled());
+    expect(mockSaved.save.mock.calls[0][0]).toMatchObject({ collectionUid: 'col-1', id: null, name: 'Checkout' });
+    expect(mockSaved.save.mock.calls[0][0].config.vus).toBe('50');
+    await waitFor(() => expect(screen.queryByTestId('load-test-unsaved')).not.toBeInTheDocument());
+    expect(screen.getByTestId('load-test-saved-save')).toBeDisabled();
+
+    fireEvent.change(screen.getByTestId('load-test-vus'), { target: { value: '60' } });
+    expect(screen.getByTestId('load-test-unsaved')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('load-test-saved-save'));
+    await waitFor(() => expect(mockSaved.save).toHaveBeenCalledTimes(2));
+    expect(mockSaved.save.mock.calls[1][0]).toMatchObject({ id: 'checkout', name: 'Checkout' });
+  });
+
+  it('opens a saved load test from the picker and starts a new one', async () => {
+    store.dispatch(savedLoadTestsListed({ collectionUid: 'col-1', list: [{ id: 'smoke', name: 'Smoke' }, { id: 'broken', name: 'broken', error: 'not valid YAML' }] }));
+    mockSaved.open = jest.fn(({ collectionUid, id }) => (dispatch) => {
+      dispatch(savedLoadTestOpened({ collectionUid, id, name: 'Smoke', config: { vus: 7, excludedItemUids: ['req-1'] } }));
+      return Promise.resolve({ missing: [] });
+    });
+    renderLoadTest();
+    choose('load-test-saved-picker', 'smoke');
+    await waitFor(() => expect(mockSaved.open).toHaveBeenCalledWith({ collectionUid: 'col-1', id: 'smoke' }));
+    expect(screen.getByTestId('load-test-vus')).toHaveValue(7);
+    expect(screen.getByTestId('load-test-plan-summary')).toHaveTextContent('1 request');
+    expect(screen.queryByTestId('load-test-unsaved')).not.toBeInTheDocument();
+    expect(screen.getByTestId('load-test-saved-picker-broken')).toHaveTextContent('broken (can\'t be read)');
+
+    fireEvent.click(screen.getByTestId('menu-dropdown-new'));
+    expect(screen.getByTestId('load-test-vus')).toHaveValue(20);
+  });
   it('renames the run on the Run tab', async () => {
     renderLoadTest();
     fireEvent.click(screen.getByTestId('load-test-start'));
@@ -819,6 +785,7 @@ describe('LoadTest', () => {
 
   it('offers shared script sandboxes in Safe Mode, off by default, with what might break', async () => {
     renderLoadTest();
+    openSection('more-options');
     expect(screen.getByTestId('load-test-shared-sandbox-toggle')).not.toBeChecked();
 
     fireEvent.click(screen.getByTestId('load-test-shared-sandbox-toggle'));
@@ -829,12 +796,14 @@ describe('LoadTest', () => {
     // Without scripts there is nothing to share.
     act(() => emitLoadTestEvent({ runUid: 'run-1', type: 'complete', report }));
     fireEvent.click(screen.getByTestId('load-test-tab-setup'));
+    openSection('more-options');
     fireEvent.click(screen.getByTestId('load-test-scripts'));
     expect(screen.queryByTestId('load-test-shared-sandbox')).not.toBeInTheDocument();
   });
 
   it('limits the workers a run may use', async () => {
     renderLoadTest();
+    openSection('more-options');
     choose('load-test-workers', '1');
     fireEvent.click(screen.getByTestId('load-test-start'));
     await waitFor(() => expect(mockStartLoadTest).toHaveBeenCalled());

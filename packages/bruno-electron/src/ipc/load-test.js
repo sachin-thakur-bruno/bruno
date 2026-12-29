@@ -6,23 +6,33 @@
  * coordinator in a utility process so load traffic never touches the app's
  * event loop. Progress arrives as once-per-second summaries.
  */
-const { normalizeCpuLimit } = require('../load/cpu-limit');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { app, ipcMain, utilityProcess, dialog, BrowserWindow } = require('electron');
 const { cloneDeep } = require('lodash');
-const { createEngine } = require('../engine');
-const { createExecutionContext } = require('../engine/context');
-const { prepareRequest } = require('../engine/prepare-request');
-const { findItemInCollection, getAllRequestsInFolderRecursively, sortFolder, getEnvVars } = require('../engine/collection-utils');
+const {
+  normalizeCpuLimit,
+  createEngine,
+  createExecutionContext,
+  prepareRequest,
+  findItemInCollection,
+  getAllRequestsInFolderRecursively,
+  sortFolder,
+  getEnvVars,
+  slimCollectionForRun,
+  describeRunEnvironment,
+  readDataFile,
+  DATA_MODES,
+  flowOf,
+  SUPPORTED_ITEM_TYPES,
+  listLoadTests,
+  readLoadTest,
+  writeLoadTest,
+  deleteLoadTest,
+  UTILITY_ENTRY
+} = require('@usebruno/load');
 const { createMainSettingsProvider, createMainOAuth2Provider, snapshotSettings } = require('../engine-host/main-adapters');
 const { getProcessEnvVars } = require('../store/process-env');
-const { slimCollectionForRun } = require('../load/run-spec');
-const { describeRunEnvironment } = require('../load/run-environment');
-const { readDataFile, DATA_MODES } = require('../load/data-file');
-const { normalizeGroups } = require('../load/groups');
-
-const SUPPORTED_ITEM_TYPES = new Set(['http-request', 'graphql-request']);
 
 const EXPORT_FILTERS = {
   json: { name: 'JSON', extensions: ['json'] },
@@ -93,34 +103,13 @@ const buildRunSpec = async ({ collection: fullCollection, folderUid, itemUids, e
   const setupItems = resolveOptionalItems(collection, config.setupItemUids);
   const teardownItems = resolveOptionalItems(collection, config.teardownItemUids);
   const setupScope = config.setupScope === 'user' ? 'user' : 'test';
-  // User groups: each with its own requests, order and setup/teardown.
-  const groups = Array.isArray(config.groups) && config.groups.length > 1
-    ? config.groups.map((group, index) => {
-        const name = String(group.name || `Group ${index + 1}`).slice(0, 60);
-        let groupItems;
-        try {
-          groupItems = resolveItems(collection, undefined, group.itemUids);
-        } catch {
-          throw new Error(`Group "${name}" has no requests selected.`);
-        }
-        return {
-          id: String(group.id || `group-${index + 1}`),
-          name,
-          share: Math.max(0, Number(group.share) || 0),
-          items: groupItems,
-          setupItems: resolveOptionalItems(collection, group.setupItemUids),
-          teardownItems: resolveOptionalItems(collection, group.teardownItemUids),
-          setupScope: group.setupScope === 'user' ? 'user' : 'test'
-        };
-      })
-    : null;
   // Iteration data is read fresh at start, so edits to the file since it was chosen are used.
   let data = null;
   if (config.dataFile?.path) {
     const parsed = await readDataFile(config.dataFile.path);
     data = { name: path.basename(config.dataFile.path), columns: parsed.columns, rows: parsed.rows, mode: DATA_MODES.has(config.dataMode) ? config.dataMode : 'user' };
   }
-  const allItems = groups ? groups.flatMap((group) => [...group.setupItems, ...group.items, ...group.teardownItems]) : [...setupItems, ...runItems, ...teardownItems];
+  const allItems = [...setupItems, ...runItems, ...teardownItems];
   const oauth2Tokens = await prefetchOAuth2Tokens({
     items: allItems,
     collection,
@@ -136,7 +125,6 @@ const buildRunSpec = async ({ collection: fullCollection, folderUid, itemUids, e
     setupItems,
     teardownItems,
     setupScope,
-    groups,
     data,
     envVars,
     runtimeVariables: runtimeVariables || {},
@@ -174,7 +162,7 @@ const registerLoadTestIpc = (mainWindow) => {
     }
 
     const spec = await buildRunSpec({ collection, folderUid, itemUids, environment, runtimeVariables, config });
-    const child = utilityProcess.fork(path.join(__dirname, '../load/utility-entry.js'), [], { serviceName: 'Bruno Load Test' });
+    const child = utilityProcess.fork(UTILITY_ENTRY, [], { serviceName: 'Bruno Load Test' });
     runs.set(runUid, { child, completed: false });
 
     child.on('message', (message) => {
@@ -194,8 +182,7 @@ const registerLoadTestIpc = (mainWindow) => {
 
     child.postMessage({ type: 'start', spec });
     return {
-      items: normalizeGroups(spec).flatMap((group) => group.requests.map((entry) => entry.label)),
-      groups: spec.groups ? spec.groups.map((group) => ({ name: group.name, share: group.share })) : null,
+      items: flowOf(spec).requests.map((entry) => entry.label),
       setup: spec.setupItems.map((item) => item.name),
       teardown: spec.teardownItems.map((item) => item.name),
       setupScope: spec.setupScope,
@@ -221,7 +208,7 @@ const registerLoadTestIpc = (mainWindow) => {
     });
 
     return new Promise((resolve, reject) => {
-      const child = utilityProcess.fork(path.join(__dirname, '../load/utility-entry.js'), [], { serviceName: 'Bruno Load Test Estimate' });
+      const child = utilityProcess.fork(UTILITY_ENTRY, [], { serviceName: 'Bruno Load Test Estimate' });
       let settled = false;
       child.on('message', (message) => {
         if (message?.type === 'estimate-complete') {
@@ -272,6 +259,27 @@ const registerLoadTestIpc = (mainWindow) => {
   ipcMain.handle('renderer:load-test-stop', async (event, runUid) => {
     const run = runs.get(runUid);
     if (run) run.child.postMessage({ type: 'stop' });
+  });
+
+  // Saved load tests: load-tests/<name>.load.yml in the collection, also read by `bru load`.
+  const collectionPathOf = (collectionPath) => {
+    if (typeof collectionPath !== 'string' || !path.isAbsolute(collectionPath)) throw new Error('Invalid collection path');
+    return collectionPath;
+  };
+  ipcMain.handle('renderer:load-test-list-saved', async (event, { collectionPath }) => {
+    const entries = await listLoadTests(collectionPathOf(collectionPath));
+    return entries.map(({ id, fileName, name, file, error }) => ({ id, fileName, name, file: file || null, error: error || null }));
+  });
+  ipcMain.handle('renderer:load-test-read-saved', async (event, { collectionPath, id }) => {
+    const { file } = await readLoadTest(collectionPathOf(collectionPath), id);
+    return file;
+  });
+  ipcMain.handle('renderer:load-test-save', async (event, { collectionPath, id, file }) => {
+    const { id: savedId } = await writeLoadTest(collectionPathOf(collectionPath), id, file);
+    return { id: savedId };
+  });
+  ipcMain.handle('renderer:load-test-delete-saved', async (event, { collectionPath, id }) => {
+    await deleteLoadTest(collectionPathOf(collectionPath), id);
   });
 };
 

@@ -1,0 +1,105 @@
+{
+  "comment": "Files copied into @usebruno/load from bruno-electron. Paths are relative to this folder. Compare a copy with its original: git diff --no-index <source> <copy>",
+  "copies": [
+    {
+      "copy": "collection-utils.js",
+      "source": "../../../bruno-electron/src/utils/collection.js",
+      "commit": "e75226119",
+      "sourceSha256": "04004d95cf46f000e5650bac0ac662da1a05bd58d4a6815821d3a8b37e45e8ea"
+    },
+    {
+      "copy": "prepare-request.js",
+      "source": "../../../bruno-electron/src/ipc/network/prepare-request.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "caba3a4c3e7e83f50ff402f8ec65bf61134d3aa652fb6ebecea4693bba71efc3"
+    },
+    {
+      "copy": "axios-instance.js",
+      "source": "../../../bruno-electron/src/ipc/network/axios-instance.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "da15129cf9c239e9d73ca7e9ca11e1207c7ca8eadbc0d898fa3489f324ef3529"
+    },
+    {
+      "copy": "cert-utils.js",
+      "source": "../../../bruno-electron/src/ipc/network/cert-utils.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "31fc6eb23f0223b80dae9d160610fb7b761d6fdd4b6c9a1411fe59a71eaacd32"
+    },
+    {
+      "copy": "proxy-util.js",
+      "source": "../../../bruno-electron/src/utils/proxy-util.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "78738127c7315656c8b035cb8a2518f81028c20b2c436c29894dd27da82789df"
+    },
+    {
+      "copy": "index.js",
+      "source": "../../../bruno-electron/src/ipc/network/index.js",
+      "commit": "e75226119",
+      "kind": "port",
+      "sourceSha256": "a63d601fe5ce85a854b6cf162fdf29863c2ce84c97bf991be0c423e504745964",
+      "note": "index.js re-implements the HTTP part of runRequest, configureRequest and runPreRequest as engine stages; it is not a line-for-line copy."
+    },
+    {
+      "copy": "quickjs/index.js",
+      "source": "../../../bruno-electron/src/../../bruno-js/src/sandbox/quickjs/index.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "9932ad923af6da62e10b9a511689c7971a3e20810fbc850e126f1c18d220dbda"
+    },
+    {
+      "copy": "quickjs/test-shim.js",
+      "source": "../../../bruno-electron/src/../../bruno-js/src/sandbox/quickjs/shims/test.js",
+      "commit": "4951ddb88",
+      "sourceSha256": "9f0f292274e0b59483ecbd2747da21acc1d1543d2dbbcb932326c38ef0d1b6ee"
+    },
+    {
+      "copy": "quickjs/libs/*.js",
+      "source": "../../../bruno-electron/src/../../bruno-js/src/sandbox/bundle-libraries.js",
+      "commit": "4951ddb88",
+      "kind": "port",
+      "sourceSha256": "6fca2b6188f61528440da9ac4497c54b7a687892503a13869467391f707ef31c",
+      "note": "Per-library bundles built by quickjs/build-libs.js from the same libraries; rebuild them when the library list or versions change."
+    },
+    {
+      "copy": "../helpers/common.js",
+      "source": "../../../bruno-electron/src/utils/common.js",
+      "commit": "73c7d2b7a",
+      "sourceSha256": "3da02a9c3262be71438e193db8f8aac659a44e975348a7367f4df3b4ed90239f"
+    },
+    {
+      "copy": "../helpers/form-data.js",
+      "source": "../../../bruno-electron/src/utils/form-data.js",
+      "commit": "73c7d2b7a",
+      "sourceSha256": "f459cce43896276f00f81e4dcf8b944caabc3a205ef04f65713fd2312ebe4f85"
+    },
+    {
+      "copy": "../helpers/interpolate-string.js",
+      "source": "../../../bruno-electron/src/ipc/network/interpolate-string.js",
+      "commit": "73c7d2b7a",
+      "sourceSha256": "7eb4ff4b84d2e9f5670dbf0aa2d8a788a8d1a676a546d42e5a9f50dac3d3fe57"
+    },
+    {
+      "copy": "../helpers/interpolate-vars.js",
+      "source": "../../../bruno-electron/src/ipc/network/interpolate-vars.js",
+      "commit": "73c7d2b7a",
+      "sourceSha256": "c345903fa64872f6854e28de62a118133b5198d2b21fb322b236aefde09326cb"
+    },
+    {
+      "copy": "../helpers/awsv4auth-helper.js",
+      "source": "../../../bruno-electron/src/ipc/network/awsv4auth-helper.js",
+      "commit": "73c7d2b7a",
+      "sourceSha256": "d32e0fae8281113618dd94416c2c3d760ecf3af52d910b44a9700a47ac6f0e23"
+    },
+    {
+      "copy": "../helpers/apply-collection-vars.js",
+      "source": "../../../bruno-electron/src/ipc/network/apply-collection-vars.js",
+      "commit": "73c7d2b7a",
+      "sourceSha256": "413fbf232e6ec6c893ccb61ccfa12894328086aea6804282f1ab1766cc79e30b"
+    },
+    {
+      "copy": "../helpers/requestUids.js",
+      "source": "../../../bruno-electron/src/cache/requestUids.js",
+      "commit": "73c7d2b7a",
+      "sourceSha256": "b01c239688248886f3b691a229a700aac2b0805b13e1b43723cc7a59634367e8"
+    }
+  ]
+}

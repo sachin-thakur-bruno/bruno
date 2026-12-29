@@ -68,6 +68,8 @@ const createCollectionJsonFromPathname = (collectionPath) => {
         currentDirItems.push(folderItem);
       } else {
         if (file === collectionFile || file === folderFile || path.extname(filePath) !== ext) continue;
+        // Saved load tests (load-tests/<name>.load.yml) are read by `bru load`, not run as requests.
+        if (file.endsWith('.load.yml') && path.relative(collectionPath, currentPath) === 'load-tests') continue;
         try {
           const requestItem = parseRequest(fs.readFileSync(filePath, 'utf8'), { format });
           currentDirItems.push({ name: file, ...requestItem, pathname: filePath });

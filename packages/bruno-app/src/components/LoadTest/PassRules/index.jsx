@@ -6,34 +6,31 @@ import SelectMenu from '../SelectMenu';
 import { RULE_METRICS, RULE_OPERATORS, newRule, unitOf, withMetric } from '../rules';
 
 /**
- * The "Pass test if…" rules: a metric, below/above a value, for the whole test, a
- * group or one request, optionally stopping the run as soon as the rule fails.
+ * The Fail conditions rules: a metric, below/above a value, for the whole test or
+ * one request, optionally stopping the run as soon as the rule fails.
+ * Two lines per rule, so it fits the Setup tab's settings column.
  */
 const PassRules = ({ rules, scopes, onChange, disabled }) => {
   const update = (id, changes) => onChange(rules.map((rule) => (rule.id === id ? { ...rule, ...changes } : rule)));
   const scopeList = (rule) => (scopes.some((option) => option.value === rule.scope)
     ? scopes
-    : [...scopes, { value: rule.scope, label: `${rule.scope.replace(/^(request|group):/, '')} (not in this test)` }]);
+    : [...scopes, { value: rule.scope, label: `${rule.scope.replace(/^request:/, '')} (not in this test)` }]);
 
   return (
     <div className="pass-rules flex flex-col gap-3" data-testid="load-test-rules">
       {rules.length === 0 ? (
         <div className="pass-rules-empty text-sm text-muted">No rules yet, so every run passes. Add one, for example P95 response below 500 ms.</div>
       ) : (
-        <div className="pass-rules-table" role="table" aria-label="Pass or fail rules">
-          <div className="pass-rule pass-rule-head" role="row">
-            <span role="columnheader">Metric</span>
-            <span role="columnheader">Must be</span>
-            <span role="columnheader">Limit</span>
-            <span role="columnheader">Applies to</span>
-            <span role="columnheader" title="Stop the run as soon as this rule fails (checked every second after the first 10 seconds)">Stop early</span>
-            <span aria-hidden="true" />
-          </div>
+        <div className="pass-rules-list" role="list" aria-label="Fail conditions">
           {rules.map((rule, index) => (
-            <div key={rule.id} className="pass-rule" role="row" data-testid="load-test-rule">
-              <SelectMenu value={rule.metric} options={RULE_METRICS} disabled={disabled} onChange={(metric) => update(rule.id, withMetric(rule, metric))} testId={`load-test-rule-metric-${index}`} ariaLabel="Metric" />
-              <SelectMenu value={rule.op} options={RULE_OPERATORS} disabled={disabled} onChange={(op) => update(rule.id, { op })} testId={`load-test-rule-op-${index}`} ariaLabel="Comparison" />
-              <span className="flex items-stretch min-w-0">
+            <div key={rule.id} className="pass-rule" role="listitem" data-testid="load-test-rule">
+              <span className="pass-rule-metric">
+                <SelectMenu value={rule.metric} options={RULE_METRICS} disabled={disabled} onChange={(metric) => update(rule.id, withMetric(rule, metric))} testId={`load-test-rule-metric-${index}`} ariaLabel="Metric" />
+              </span>
+              <span className="pass-rule-op">
+                <SelectMenu value={rule.op} options={RULE_OPERATORS} disabled={disabled} onChange={(op) => update(rule.id, { op })} testId={`load-test-rule-op-${index}`} ariaLabel="Must be" />
+              </span>
+              <span className="pass-rule-value flex items-stretch min-w-0">
                 <input
                   className="textbox w-full with-suffix"
                   type="number"
@@ -47,13 +44,16 @@ const PassRules = ({ rules, scopes, onChange, disabled }) => {
                 />
                 <span className="suffix">{unitOf(rule.metric)}</span>
               </span>
-              <SelectMenu value={rule.scope || 'test'} options={scopeList(rule)} searchable disabled={disabled} onChange={(scope) => update(rule.id, { scope })} testId={`load-test-rule-scope-${index}`} ariaLabel="Applies to" />
-              <span className="pass-rule-abort" title="Stop the run as soon as this rule fails (checked every second after the first 10 seconds)">
-                <Checkbox size="sm" checked={Boolean(rule.abortOnFail)} disabled={disabled} onChange={(event) => update(rule.id, { abortOnFail: event.target.checked })} ariaLabel="Stop the test when this rule fails" data-testid={`load-test-rule-abort-${index}`} />
-              </span>
               <button type="button" className="pass-rule-remove" disabled={disabled} onClick={() => onChange(rules.filter((entry) => entry.id !== rule.id))} aria-label="Remove rule" title="Remove rule" data-testid={`load-test-rule-remove-${index}`}>
                 <IconX size={14} strokeWidth={1.5} />
               </button>
+              <span className="pass-rule-scope">
+                <span className="pass-rule-scope-label">for</span>
+                <SelectMenu value={rule.scope || 'test'} options={scopeList(rule)} searchable disabled={disabled} onChange={(scope) => update(rule.id, { scope })} testId={`load-test-rule-scope-${index}`} ariaLabel="Applies to" />
+              </span>
+              <span className="pass-rule-abort" title="Stop the run as soon as this rule fails (checked every second after the first 10 seconds)">
+                <Checkbox size="sm" checked={Boolean(rule.abortOnFail)} disabled={disabled} onChange={(event) => update(rule.id, { abortOnFail: event.target.checked })} label="Stop early" data-testid={`load-test-rule-abort-${index}`} />
+              </span>
             </div>
           ))}
         </div>

@@ -1054,209 +1054,70 @@ const StyledWrapper = styled.div`
     }
   }
 
-  /* Group cards (like k6 scenario cards): name and a one-line summary; the selected one is outlined. */
-  .group-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-    gap: 0.5rem;
-
-    .group-card {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0.125rem;
-      min-width: 0;
-      overflow: hidden;
-      padding: 0.5rem 0.75rem;
-      text-align: left;
-      border: 1px solid ${(props) => props.theme.border.border1};
-      border-radius: ${(props) => props.theme.border.radius.base};
-
-      &:hover:not(:disabled) {
-        border-color: ${(props) => props.theme.border.border2 || props.theme.border.border1};
-      }
-
-      &.is-active {
-        border-color: ${(props) => props.theme.primary?.solid || props.theme.input.focusBorder};
-        box-shadow: 0 0 0 1px ${(props) => props.theme.primary?.solid || props.theme.input.focusBorder};
-      }
-
-      &:disabled {
-        opacity: 0.5;
-      }
-    }
-
-    .group-card-name {
-      max-width: 100%;
-      font-weight: 500;
-    }
-
-    .group-card-line {
-      max-width: 100%;
-      font-size: ${(props) => props.theme.font.size.xs};
-      color: ${(props) => props.theme.colors.text.muted};
-    }
-
-    .group-card-add {
-      flex-direction: row;
-      align-items: center;
-      justify-content: center;
-      gap: 0.25rem;
-      color: ${(props) => props.theme.colors.text.muted};
-      border-style: dashed;
-    }
-  }
-
-  .group-menu-button {
-    padding: 0.375rem;
-    border-radius: ${(props) => props.theme.border.radius.sm};
-    border: 1px solid ${(props) => props.theme.border.border1};
-    line-height: 0;
-  }
-
-  .request-table {
-    .group-row td {
-      font-weight: 500;
-    }
-
-    .in-group .request-cell {
-      padding-left: 1.75rem;
-    }
-  }
-
-  .compare-runs {
-    .compare-slots {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      gap: 0.75rem;
-      align-items: stretch;
-    }
-
-    .compare-slot {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-      padding: 0.75rem 1rem;
-      border: 1px solid ${(props) => props.theme.border.border1};
-      border-radius: ${(props) => props.theme.border.radius.base};
-      min-width: 0;
-
-      &.is-empty {
-        border-style: dashed;
-      }
-
-      &.is-dragging {
-        border-style: dashed;
-        border-color: ${(props) => props.theme.textLink};
-      }
-    }
-
-    .compare-drop {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 0.5rem;
-      padding: 0.75rem 0;
-      text-align: center;
-      color: ${(props) => props.theme.colors.text.muted};
-
-      .text-sm {
-        color: ${(props) => props.theme.text};
-      }
-    }
-
-    .compare-slot-stats {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 1rem;
-      font-size: ${(props) => props.theme.font.size.xs};
-      color: ${(props) => props.theme.colors.text.muted};
-
-      strong {
-        font-size: ${(props) => props.theme.font.size.sm};
-        font-weight: 600;
-        color: ${(props) => props.theme.text};
-      }
-    }
-
-    .compare-slot-title {
-      font-size: ${(props) => props.theme.font.size.xs};
-      font-weight: 500;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: ${(props) => props.theme.colors.text.muted};
-    }
-
-    .compare-clear,
-    .compare-swap {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: ${(props) => props.theme.colors.text.muted};
-      border-radius: ${(props) => props.theme.border.radius.sm};
-
-      &:hover:not(:disabled) {
-        color: ${(props) => props.theme.textLink};
-      }
-
-      &:disabled {
-        opacity: 0.4;
-      }
-    }
-
-    .compare-swap {
-      align-self: center;
-      padding: 0.375rem;
-      border: 1px solid ${(props) => props.theme.border.border1};
-    }
-
-    .compare-table {
-      td:first-child {
-        white-space: nowrap;
-      }
-    }
-
-    .change {
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    .change-better { color: ${(props) => props.theme.colors.text.green}; }
-    .change-worse { color: ${(props) => props.theme.colors.text.danger}; }
-    .change-same,
-    .change-none { color: ${(props) => props.theme.colors.text.muted}; }
-
-    .compare-only,
-    .compare-differs {
-      margin-left: 0.5rem;
-      padding: 0 0.375rem;
-      border-radius: ${(props) => props.theme.border.radius.sm};
-      font-size: ${(props) => props.theme.font.size.xs};
-      color: ${(props) => props.theme.status.warning.text};
-      border: 1px solid currentColor;
-    }
-
-    .method {
-      font-size: ${(props) => props.theme.font.size.xs};
-      color: ${(props) => props.theme.colors.text.muted};
-    }
-
-    @media (max-width: 700px) {
-      .compare-slots {
-        grid-template-columns: 1fr;
-      }
-    }
-  }
-
   .run-settings summary {
     cursor: pointer;
     width: fit-content;
   }
 
-  /* Pass or fail: one row per rule, aligned like a table; two rows per rule when narrow. */
-  .pass-rules-table {
+  /* Setup tab: Fail conditions and More options, each opening and closing. */
+  .setup-sections {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid ${(props) => props.theme.border.border1};
+  }
+
+  .collapsible-section {
+    border-bottom: 1px solid ${(props) => props.theme.border.border1};
+  }
+
+  .collapsible-section-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+    padding: 0.625rem 0;
+    text-align: left;
+  }
+
+  .collapsible-section-chevron {
+    flex-shrink: 0;
+    color: ${(props) => props.theme.colors.text.muted};
+    transition: transform 0.15s ease;
+  }
+
+  .collapsible-section.is-open .collapsible-section-chevron {
+    transform: rotate(90deg);
+  }
+
+  .collapsible-section-title {
+    flex-shrink: 0;
+    font-weight: 500;
+  }
+
+  .collapsible-section-summary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: ${(props) => props.theme.font.size.xs};
+    color: ${(props) => props.theme.colors.text.muted};
+
+    &.is-warning {
+      color: ${(props) => props.theme.status.warning.text};
+    }
+  }
+
+  .collapsible-section-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0 0 1rem 1.375rem;
+  }
+
+  /* Fail conditions: two lines per rule, so it fits the settings column. */
+  .pass-rules-list {
     display: flex;
     flex-direction: column;
     border: 1px solid ${(props) => props.theme.border.border1};
@@ -1265,10 +1126,13 @@ const StyledWrapper = styled.div`
 
   .pass-rule {
     display: grid;
-    grid-template-columns: minmax(10rem, 1.3fr) minmax(6.5rem, 0.7fr) minmax(7rem, 0.8fr) minmax(10rem, 1.4fr) 5rem 2rem;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 1.75rem;
+    grid-template-areas:
+      'metric op value remove'
+      'scope scope abort abort';
     gap: 0.5rem;
     align-items: center;
-    padding: 0.5rem 0.75rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.75rem;
     border-top: 1px solid ${(props) => props.theme.border.border1};
 
     &:first-child {
@@ -1280,20 +1144,20 @@ const StyledWrapper = styled.div`
     }
   }
 
-  .pass-rule-head {
-    padding-top: 0.375rem;
-    padding-bottom: 0.375rem;
-    font-size: ${(props) => props.theme.font.size.xs};
-    font-weight: 500;
-    color: ${(props) => props.theme.colors.text.muted};
+  .pass-rule-metric {
+    grid-area: metric;
   }
 
-  .pass-rule-abort {
-    display: flex;
-    justify-content: center;
+  .pass-rule-op {
+    grid-area: op;
+  }
+
+  .pass-rule-value {
+    grid-area: value;
   }
 
   .pass-rule-remove {
+    grid-area: remove;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1306,14 +1170,54 @@ const StyledWrapper = styled.div`
     }
   }
 
-  @media (max-width: 760px) {
-    .pass-rule {
-      grid-template-columns: 1fr 1fr 2rem;
-    }
+  .pass-rule-scope {
+    grid-area: scope;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
 
-    .pass-rule-head {
-      display: none;
+    > :last-child {
+      flex: 1;
+      min-width: 0;
     }
+  }
+
+  .pass-rule-scope-label {
+    flex-shrink: 0;
+    font-size: ${(props) => props.theme.font.size.xs};
+    color: ${(props) => props.theme.colors.text.muted};
+  }
+
+  .pass-rule-abort {
+    grid-area: abort;
+    display: flex;
+    align-items: center;
+  }
+
+  /* Saved load tests: which file is open, unsaved changes, save and the file menu. */
+  .saved-test-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .saved-test-picker {
+    width: 16rem;
+    max-width: 100%;
+  }
+
+  .unsaved-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: ${(props) => props.theme.status.warning.text};
+    flex-shrink: 0;
+  }
+
+  .saved-test-name {
+    width: 14rem;
   }
 
   /* "Ran on": where the run happened, under the run's name. */

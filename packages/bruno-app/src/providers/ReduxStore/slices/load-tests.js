@@ -42,10 +42,15 @@ export const DEFAULT_LOAD_TEST_CONFIG = {
 const createRunState = () => ({
   config: { ...DEFAULT_LOAD_TEST_CONFIG },
   runUid: null,
-  // Which tab the Load Test shows: 'setup', 'rules' (pass or fail), 'run' (opened on start) or 'compare'.
+  // Which tab the Load Test shows: 'setup' or 'run' (opened on start).
   view: 'setup',
-  // The two runs being compared: { label, source: 'run' | 'file', fileName?, report } or null.
-  compare: { a: null, b: null },
+  // The saved load test open in the tab (load-tests/<savedId>.load.yml), or null for an unsaved one.
+  savedId: null,
+  savedName: null,
+  // The settings as last saved or opened, to tell whether there are unsaved changes.
+  savedConfig: null,
+  // Saved load tests in the collection: [{ id, name, error }], refreshed when the tab opens or saves.
+  savedList: [],
   // Runs started for this collection in this session, for the breadcrumb ("Run 3").
   runNumber: 0,
   // A name the user gave the current run; null shows "Run <number>".
@@ -98,17 +103,28 @@ export const loadTestsSlice = createSlice({
     },
     setLoadTestView: (state, action) => {
       const { collectionUid, view } = action.payload;
-      ensureRun(state, collectionUid).view = ['rules', 'run', 'compare'].includes(view) ? view : 'setup';
+      ensureRun(state, collectionUid).view = view === 'run' ? 'run' : 'setup';
     },
-    setCompareRun: (state, action) => {
-      const { collectionUid, slot, run } = action.payload;
-      const entry = ensureRun(state, collectionUid);
-      entry.compare = { a: null, b: null, ...(entry.compare || {}), [slot === 'a' ? 'a' : 'b']: run || null };
+    savedLoadTestsListed: (state, action) => {
+      const { collectionUid, list } = action.payload;
+      ensureRun(state, collectionUid).savedList = list;
     },
-    swapCompareRuns: (state, action) => {
-      const entry = ensureRun(state, action.payload.collectionUid);
-      const { a = null, b = null } = entry.compare || {};
-      entry.compare = { a: b, b: a };
+    // A saved load test was opened (config is its settings) or the current settings were saved.
+    savedLoadTestOpened: (state, action) => {
+      const { collectionUid, id, name, config } = action.payload;
+      const run = ensureRun(state, collectionUid);
+      run.savedId = id;
+      run.savedName = name;
+      if (config) run.config = { ...DEFAULT_LOAD_TEST_CONFIG, ...config };
+      run.savedConfig = { ...run.config };
+    },
+    // A new, unsaved load test with default settings.
+    newLoadTestStarted: (state, action) => {
+      const run = ensureRun(state, action.payload.collectionUid);
+      run.savedId = null;
+      run.savedName = null;
+      run.config = { ...DEFAULT_LOAD_TEST_CONFIG };
+      run.savedConfig = null;
     },
     renameLoadTestRun: (state, action) => {
       const { collectionUid, name } = action.payload;
@@ -188,8 +204,9 @@ export const loadTestsSlice = createSlice({
 export const {
   updateLoadTestConfig,
   setLoadTestView,
-  setCompareRun,
-  swapCompareRuns,
+  savedLoadTestsListed,
+  savedLoadTestOpened,
+  newLoadTestStarted,
   renameLoadTestRun,
   loadTestStarting,
   loadTestAccepted,
